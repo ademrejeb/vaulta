@@ -1,0 +1,20 @@
+[package]
+name = "vaulta-sync"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta portable archive, merge and provider-independent sync"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+vaulta-security = { path = "../vaulta-security" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+vaulta-storage = { path = "../vaulta-storage" }
+vaulta-search = { path = "../vaulta-search" }

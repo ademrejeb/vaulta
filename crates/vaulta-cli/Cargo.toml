@@ -1,0 +1,33 @@
+[package]
+name = "vaulta-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta command knowledge base CLI"
+
+[[bin]]
+name = "vaulta"
+path = "src/main.rs"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+vaulta-storage = { path = "../vaulta-storage" }
+vaulta-search = { path = "../vaulta-search" }
+vaulta-security = { path = "../vaulta-security" }
+vaulta-shell = { path = "../vaulta-shell" }
+vaulta-sync = { path = "../vaulta-sync" }
+vaulta-tui = { path = "../vaulta-tui" }
+clap.workspace = true
+dialoguer.workspace = true
+arboard.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tracing-subscriber.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+base64.workspace = true
+tempfile.workspace = true

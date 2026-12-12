@@ -1,0 +1,19 @@
+[package]
+name = "vaulta-tui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta terminal user interface"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+ratatui.workspace = true
+crossterm.workspace = true
+vaulta-shell = { path = "../vaulta-shell" }
+arboard.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+vaulta-storage = { path = "../vaulta-storage" }
+vaulta-search = { path = "../vaulta-search" }

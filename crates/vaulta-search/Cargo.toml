@@ -1,0 +1,15 @@
+[package]
+name = "vaulta-search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta hybrid search: exact, FTS5, fuzzy, intent and ranking"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+fuzzy-matcher.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

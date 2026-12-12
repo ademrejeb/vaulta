@@ -1,0 +1,18 @@
+[package]
+name = "vaulta-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta SQLite persistence, migrations and full-text index"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+rusqlite.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

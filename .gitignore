@@ -1,0 +1,17 @@
+/target
+**/*.rs.bk
+*.db
+*.db-wal
+*.db-shm
+*.vaulta
+*.vaulta.enc
+spool/
+backups/
+.env
+.env.*
+.DS_Store
+vaulta.log
+/.tmp
+/dist
+/result
+/.direnv

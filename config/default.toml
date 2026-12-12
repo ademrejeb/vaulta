@@ -1,0 +1,34 @@
+# Vaulta configuration. Copy to the location printed by `vaulta config path`,
+# or run `vaulta config init`.
+
+[general]
+default_shell = "powershell" # bash | zsh | fish | sh; set at install time per platform
+default_view = "dashboard"
+confirm_execution = true
+show_suggestions = true
+
+[database]
+backup_on_upgrade = true
+
+[search]
+fuzzy_enabled = true
+intent_enabled = true
+semantic_enabled = false # true is honest only when an embedding provider is wired in
+max_results = 20
+
+[capture]
+enabled = false
+exclude_directories = []
+exclude_patterns = []
+redact_secrets = true
+min_length = 3
+
+[security]
+require_confirmation_for_elevated = true
+require_confirmation_for_destructive = true
+allow_shell_execution = true
+
+[ui]
+theme = "auto"
+show_usage_statistics = true
+page_size = 50

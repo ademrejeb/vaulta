@@ -1,0 +1,18 @@
+[package]
+name = "vaulta-shell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta shell integration generation, installation and capture spool"
+
+[dependencies]
+vaulta-core = { path = "../vaulta-core" }
+serde.workspace = true
+base64.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,13 @@
+target
+.git
+.github
+*.db
+*.db-wal
+*.db-shm
+*.vaulta
+*.vaulta.enc
+spool
+backups
+.env
+.env.*
+.tmp

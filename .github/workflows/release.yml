@@ -1,0 +1,95 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: vaulta-windows-x64.zip
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: vaulta-linux-x64.tar.gz
+          - os: macos-13
+            target: x86_64-apple-darwin
+            archive: vaulta-macos-x64.tar.gz
+          - os: macos-14
+            target: aarch64-apple-darwin
+            archive: vaulta-macos-arm64.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --locked -p vaulta-cli --target ${{ matrix.target }}
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "target/${{ matrix.target }}/release/vaulta.exe", "README.md", "LICENSE" -DestinationPath "${{ matrix.archive }}"
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist
+          cp "target/${{ matrix.target }}/release/vaulta" dist/
+          cp README.md LICENSE dist/
+          tar -czf "${{ matrix.archive }}" -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: ${{ matrix.archive }}
+
+  linux-arm64:
+    name: build (aarch64-unknown-linux-gnu, cross)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cross
+        run: cargo install cross --locked
+      - name: Build
+        run: cross build --release --locked -p vaulta-cli --target aarch64-unknown-linux-gnu
+      - name: Package
+        run: |
+          mkdir -p dist
+          cp target/aarch64-unknown-linux-gnu/release/vaulta dist/
+          cp README.md LICENSE dist/
+          tar -czf vaulta-linux-arm64.tar.gz -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vaulta-linux-arm64.tar.gz
+          path: vaulta-linux-arm64.tar.gz
+
+  publish:
+    needs: [build, linux-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd artifacts
+          sha256sum * > SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/* \
+            --title "Vaulta ${GITHUB_REF_NAME}" \
+            --generate-notes

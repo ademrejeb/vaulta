@@ -1,0 +1,21 @@
+[package]
+name = "vaulta-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Vaulta domain models, configuration and application services"
+
+[dependencies]
+vaulta-security = { path = "../vaulta-security" }
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+toml.workspace = true
+directories.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
