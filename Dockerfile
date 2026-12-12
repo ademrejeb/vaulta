@@ -10,7 +10,7 @@ COPY crates ./crates
 RUN cargo build --release --locked -p vaulta-cli
 
 FROM debian:bookworm-slim AS runtime
-ARG VERSION=0.1.1
+ARG VERSION=0.1.2
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="Vaulta" \
       org.opencontainers.image.description="Your personal command knowledge base" \

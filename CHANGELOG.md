@@ -2,6 +2,12 @@
 
 All notable changes to Vaulta are documented here. The format follows Keep a Changelog; versions follow SemVer for the CLI and on-disk formats.
 
+## [0.1.2] - 2026-12-12
+
+### Fixed
+
+- Build the Intel macOS release archive on the current macOS runner.
+
 ## [0.1.1] - 2026-12-12
 
 ### Fixed

@@ -23,7 +23,7 @@ Tesseract, Docker or external service is required.
 .\scripts\install.ps1 -InstallDependencies
 
 # Prebuilt release and PATH update
-.\scripts\install.ps1 -FromRelease -Version 0.1.1 -AddToPath
+.\scripts\install.ps1 -FromRelease -Version 0.1.2 -AddToPath
 
 # Dependencies only
 .\scripts\install-deps.ps1 -DryRun
@@ -48,13 +48,13 @@ winget when needed for source builds. `-WithGit` installs Git.
 # or let the installer bootstrap dependencies
 ./scripts/install.sh --install-deps --with-git
 # prebuilt
-./scripts/install.sh --from-release --version 0.1.1
+./scripts/install.sh --from-release --version 0.1.2
 ```
 
 System install:
 
 ```bash
-sudo VAULTA_INSTALL_DIR=/usr/local/bin ./scripts/install.sh --from-release --version 0.1.1
+sudo VAULTA_INSTALL_DIR=/usr/local/bin ./scripts/install.sh --from-release --version 0.1.2
 ```
 
 The dependency script supports apt, dnf/yum, pacman, zypper and apk. Clipboard

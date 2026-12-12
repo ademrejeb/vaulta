@@ -53,12 +53,12 @@ Or use the platform helpers (they never edit profiles):
 ```bash
 ./scripts/install-deps.sh --with-git
 ./scripts/install.sh
-./scripts/install.sh --from-release --version 0.1.1
+./scripts/install.sh --from-release --version 0.1.2
 ```
 
 ```powershell
 .\scripts\install.ps1 -InstallDependencies
-.\scripts\install.ps1 -FromRelease -Version 0.1.1 -AddToPath
+.\scripts\install.ps1 -FromRelease -Version 0.1.2 -AddToPath
 ```
 
 Full platform/dependency/Docker/Nix/uninstall guide:
