@@ -53,7 +53,11 @@ function Install-FromRelease {
         }
         $binary = Get-ChildItem -Path $tmp -Recurse -Filter vaulta.exe -File | Select-Object -First 1
         if (-not $binary) { throw "vaulta.exe was not found in the release archive." }
-        return $binary.FullName
+        # The extraction directory is removed by finally, so stage the binary
+        # outside it before returning to the installer.
+        $staged = Join-Path $env:TEMP ("vaulta-release-" + [guid]::NewGuid().ToString("N") + ".exe")
+        Copy-Item $binary.FullName $staged -Force
+        return $staged
     } finally {
         if (-not $DryRun) { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
     }
@@ -62,6 +66,8 @@ if ($InstallDependencies) {
     $depArgs = @(); if ($DryRun) { $depArgs += "-DryRun" }
     & (Join-Path $PSScriptRoot "install-deps.ps1") @depArgs
 }
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (Test-Path $cargoBin) { $env:Path = "$cargoBin;$env:Path" }
 if ($FromRelease) { $binary = Install-FromRelease }
 else {
     if (-not $SkipBuild) {
@@ -75,6 +81,7 @@ if ($DryRun) { Write-Host "DRY-RUN: install $binary -> $(Join-Path $InstallDir '
 if (-not (Test-Path $binary)) { throw "Binary not found at $binary. Build failed?" }
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Copy-Item $binary (Join-Path $InstallDir "vaulta.exe") -Force
+if ($stagedBinary) { Remove-Item $stagedBinary -Force -ErrorAction SilentlyContinue }
 & (Join-Path $InstallDir "vaulta.exe") --version
 Write-Host "Installed: $(Join-Path $InstallDir 'vaulta.exe')" -ForegroundColor Green
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User"); $parts = @()

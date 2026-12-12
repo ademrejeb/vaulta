@@ -100,6 +100,11 @@ if ! command -v cargo >/dev/null 2>&1; then
     echo "error: cargo is missing. Run scripts/install-deps.sh or use --install-deps." >&2; exit 1
   fi
 fi
+# After a child dependency installer, source/refresh the Cargo environment in
+# this shell; child exports do not propagate.
+if [ -f "$HOME_DIR/.cargo/env" ]; then . "$HOME_DIR/.cargo/env"; fi
+PATH="$HOME_DIR/.cargo/bin:$PATH"
+export PATH
 need cargo
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 echo "Building Vaulta (release)..."
