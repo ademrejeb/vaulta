@@ -24,7 +24,7 @@ jobs:
           - os: macos-13
             target: x86_64-apple-darwin
             archive: vaulta-macos-x64.tar.gz
-          - os: macos-14
+          - os: macos-latest
             target: aarch64-apple-darwin
             archive: vaulta-macos-arm64.tar.gz
     steps:
