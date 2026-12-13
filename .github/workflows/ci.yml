@@ -37,3 +37,13 @@ jobs:
         run: docker build -t vaulta:ci .
       - name: Smoke container
         run: docker run --rm vaulta:ci --version
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Audit dependencies
+        run: cargo audit
