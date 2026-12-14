@@ -51,6 +51,26 @@ pub fn print() -> CliResult<()> {
                 "examples": [{"query": "undo last git commit but keep changes"}]
             },
             {
+                "name": "advise",
+                "title": "Procedural intelligence bundle",
+                "description": "Return one compact, deterministic, read-only context bundle for a task: best workflow, reusable commands, templates with missing variables, warnings and suggested next retrieval. Never executes anything.",
+                "argv": ["--json", "advise", "{{task}}"],
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "task": {"type": "string", "description": "Natural-language task description."},
+                        "project": {"type": "string", "description": "Optional project name to prefer/filter."},
+                        "tech": {"type": "string", "description": "Optional technology name to prefer/filter."},
+                        "budget": {"type": "integer", "minimum": 1, "description": "Approximate token budget (default 1200)."}
+                    },
+                    "required": ["task"],
+                    "additionalProperties": false
+                },
+                "read_only": true,
+                "timeout_seconds": 30,
+                "examples": [{"task": "rebuild docker", "budget": 1200}]
+            },
+            {
                 "name": "show",
                 "title": "Show a saved command",
                 "description": "Return one command's content, metadata, risk classification, explanation and related items by id or unique prefix.",

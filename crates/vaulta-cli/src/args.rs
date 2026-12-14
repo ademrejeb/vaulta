@@ -53,6 +53,8 @@ pub enum Command {
     Run(RunArgs),
     /// Hybrid search: exact, full-text, fuzzy, intent.
     Search(SearchArgs),
+    /// Build one compact read-only context bundle for a task.
+    Advise(AdviseArgs),
     /// Recently used commands.
     Recent(RecentArgs),
     /// Non-intrusive suggestions for the current project.
@@ -258,6 +260,22 @@ pub struct SearchArgs {
     /// Show why each result ranked where it did.
     #[arg(long)]
     pub explain: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct AdviseArgs {
+    /// Task description (natural language). Quote it.
+    pub task: Vec<String>,
+    #[arg(long)]
+    pub project: Option<String>,
+    #[arg(long = "tech")]
+    pub technology: Option<String>,
+    /// Approximate token budget for the JSON bundle.
+    #[arg(long, default_value_t = vaulta_core::advise::DEFAULT_BUDGET)]
+    pub budget: usize,
+    /// Maximum matching commands.
+    #[arg(long, default_value_t = vaulta_core::advise::DEFAULT_LIMIT)]
+    pub limit: usize,
 }
 
 #[derive(Debug, Args)]

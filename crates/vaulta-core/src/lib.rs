@@ -5,6 +5,7 @@
 //! in `vaulta-storage`, search in `vaulta-search`; this crate owns the models,
 //! validation, risk classification, explanations and execution planning.
 
+pub mod advise;
 pub mod config;
 pub mod duplicates;
 pub mod errors;
@@ -21,6 +22,10 @@ pub mod suggest;
 pub mod template;
 pub mod time;
 
+pub use advise::{
+    AdviseBundle, AdviseOptions, AdvisedCommand, AdvisedStep, AdvisedTemplate, AdvisedVariable,
+    AdvisedWorkflow, SCHEMA as ADVISE_SCHEMA,
+};
 pub use config::{Config, SearchSettings};
 pub use duplicates::{find_similar, DuplicateCandidate};
 pub use errors::{Result, VaultaError};

@@ -455,6 +455,131 @@ fn project_context_and_filters_work() {
     assert_eq!(filtered["hits"].as_array().unwrap().len(), 1);
 }
 
+fn contains_key(value: &Value, key: &str) -> bool {
+    match value {
+        Value::Object(map) => {
+            map.contains_key(key) || map.values().any(|item| contains_key(item, key))
+        }
+        Value::Array(items) => items.iter().any(|item| contains_key(item, key)),
+        _ => false,
+    }
+}
+
+fn seed_advise_knowledge(home: &Path) {
+    ok(
+        home,
+        &[
+            "add",
+            "docker compose up -d --build",
+            "--name",
+            "Rebuild stack",
+            "--project",
+            "Techverse",
+            "--description",
+            "Rebuild the docker compose stack",
+        ],
+    );
+    ok(
+        home,
+        &[
+            "template",
+            "add",
+            "--name",
+            "Docker logs",
+            "--content",
+            "docker logs -f {{container}}",
+            "--variable",
+            "container",
+        ],
+    );
+    ok(
+        home,
+        &[
+            "workflow",
+            "add",
+            "--name",
+            "Rebuild docker stack",
+            "--step",
+            "Build::docker compose build",
+            "--step",
+            "Up::docker compose up -d --build",
+        ],
+    );
+}
+
+#[test]
+fn advise_returns_one_valid_read_only_bundle() {
+    let home = home();
+    seed_advise_knowledge(home.path());
+    let output = ok(
+        home.path(),
+        &[
+            "advise",
+            "rebuild docker stack",
+            "--project",
+            "Techverse",
+            "--json",
+        ],
+    );
+    let bundle = json(output);
+    assert_eq!(bundle["schema"], "vaulta.advise/v1");
+    assert_eq!(bundle["task"], "rebuild docker stack");
+    assert_eq!(bundle["project"], "Techverse");
+    assert!(bundle["summary"].as_str().unwrap().contains("Rebuild"));
+    assert_eq!(bundle["workflow"]["name"], "Rebuild docker stack");
+    assert!(!bundle["workflow"]["steps"].as_array().unwrap().is_empty());
+    let commands = bundle["commands"].as_array().unwrap();
+    assert!(commands
+        .iter()
+        .any(|command| command["name"] == "Rebuild stack"));
+    let templates = bundle["templates"].as_array().unwrap();
+    assert!(templates.iter().any(|template| {
+        template["name"] == "Docker logs"
+            && template["variables"][0]["name"] == "container"
+            && template["variables"][0]["required"] == true
+            && template["variables"][0]["default"].is_null()
+    }));
+    assert!(!bundle["suggested_next"].as_array().unwrap().is_empty());
+    assert!(bundle["warnings"].is_array());
+    for key in ["run", "executed", "stdout", "stderr"] {
+        assert!(
+            !contains_key(&bundle, key),
+            "advise bundle must not contain execution key `{key}`"
+        );
+    }
+}
+
+#[test]
+fn advise_respects_token_budget_and_marks_truncation() {
+    let home = home();
+    seed_advise_knowledge(home.path());
+    let bundle = json(ok(
+        home.path(),
+        &[
+            "advise",
+            "rebuild docker stack with compose and logs",
+            "--budget",
+            "200",
+            "--json",
+        ],
+    ));
+    assert_eq!(bundle["schema"], "vaulta.advise/v1");
+    assert_eq!(bundle["truncated"], true);
+    let estimated = bundle["estimated_tokens"].as_u64().unwrap();
+    assert!(estimated <= 220, "estimated_tokens = {estimated}");
+    assert!(bundle["workflow"].is_null() || bundle["workflow"].is_object());
+    assert!(bundle["commands"].is_array());
+    assert!(bundle["templates"].is_array());
+}
+
+#[test]
+fn advise_empty_task_is_a_usage_error() {
+    let home = home();
+    let output = run(home.path(), &["advise", "   ", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("provide a task"));
+}
+
 #[test]
 fn capability_manifest_is_read_only_and_machine_readable() {
     let home = home();
@@ -465,5 +590,14 @@ fn capability_manifest_is_read_only_and_machine_readable() {
     assert_eq!(payload["safety"]["executes_commands"], false);
     let commands = payload["commands"].as_array().unwrap();
     assert!(commands.iter().any(|command| command["name"] == "search"));
+    let advise = commands
+        .iter()
+        .find(|command| command["name"] == "advise")
+        .unwrap();
+    assert_eq!(advise["read_only"], true);
+    assert_eq!(advise["argv"][2], "{{task}}");
+    for field in ["task", "project", "tech", "budget"] {
+        assert!(advise["input_schema"]["properties"].get(field).is_some());
+    }
     assert!(commands.iter().all(|command| command["read_only"] == true));
 }

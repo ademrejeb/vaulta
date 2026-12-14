@@ -123,6 +123,7 @@ vaulta favorite|unfavorite <id>
 vaulta copy <id>
 vaulta run <id> [--yes] [--force] [--dry-run]
 vaulta search <words...> [--project] [--tech] [--sort] [--explain]
+vaulta advise "<task>" [--project] [--tech] [--budget N] [--limit N] [--json]
 vaulta recent | suggest | stale | stats | history
 vaulta template list|add|show|use|edit|delete|clone
 vaulta workflow list|add|show|run|edit|delete|runs
