@@ -313,8 +313,14 @@ pub fn execute(invocation: &Invocation, options: &ExecOptions) -> Result<ExecRes
         ))
     })?;
 
-    let stdout_handle = child.stdout.take().map(read_stream);
-    let stderr_handle = child.stderr.take().map(read_stream);
+    let stdout_handle = child
+        .stdout
+        .take()
+        .map(|reader| read_stream(reader, options.max_output_bytes));
+    let stderr_handle = child
+        .stderr
+        .take()
+        .map(|reader| read_stream(reader, options.max_output_bytes));
 
     let mut timed_out = false;
     let mut cancelled = false;
@@ -366,10 +372,28 @@ pub fn execute(invocation: &Invocation, options: &ExecOptions) -> Result<ExecRes
     })
 }
 
-fn read_stream<R: Read + Send + 'static>(mut reader: R) -> std::thread::JoinHandle<String> {
+fn read_stream<R: Read + Send + 'static>(
+    mut reader: R,
+    max_output_bytes: usize,
+) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        let _ = reader.read_to_end(&mut buffer);
+        let keep_limit = max_output_bytes.saturating_add(1);
+        let mut buffer = Vec::with_capacity(keep_limit.min(64 * 1024));
+        let mut chunk = [0u8; 8192];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(read) => {
+                    let room = keep_limit.saturating_sub(buffer.len());
+                    if room > 0 {
+                        buffer.extend_from_slice(&chunk[..read.min(room)]);
+                    }
+                    // Continue draining so the child never blocks on a full pipe.
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
         String::from_utf8_lossy(&buffer).into_owned()
     })
 }

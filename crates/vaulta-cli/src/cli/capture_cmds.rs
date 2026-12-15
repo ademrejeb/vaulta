@@ -364,7 +364,7 @@ fn clear(app: &App, args: CaptureClearArgs) -> CliResult<()> {
             return Err(CliError::Cancelled);
         }
     }
-    let removed = app.vaulta.store().clear_captures()?;
+    let removed = app.vaulta.clear_captures()?;
     if app.json {
         return app.print_json(&json!({"cleared": removed}));
     }

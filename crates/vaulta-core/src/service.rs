@@ -1051,7 +1051,19 @@ impl Vaulta {
 
     pub fn delete_capture(&self, id_or_prefix: &str) -> Result<()> {
         let capture = self.store.find_capture_by_prefix(id_or_prefix)?;
-        self.store.delete_capture(&capture.id)
+        self.store.delete_capture(&capture.id)?;
+        self.store.record_tombstone("capture", &capture.id)
+    }
+
+    pub fn clear_captures(&self) -> Result<u64> {
+        let captures = self.store.list_captures(None, 0)?;
+        let mut removed = 0u64;
+        for capture in captures {
+            self.store.delete_capture(&capture.id)?;
+            self.store.record_tombstone("capture", &capture.id)?;
+            removed += 1;
+        }
+        Ok(removed)
     }
 
     // ---- portability ----------------------------------------------------

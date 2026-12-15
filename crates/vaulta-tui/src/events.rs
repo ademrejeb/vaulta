@@ -607,7 +607,7 @@ impl App {
             }
             PendingAction::IgnoreCapture => {}
             PendingAction::ClearCaptures => {
-                let removed = self.vaulta.store().clear_captures()?;
+                let removed = self.vaulta.clear_captures()?;
                 self.set_status(format!("{removed} capture(s) cleared"));
                 self.load_screen()?;
             }
