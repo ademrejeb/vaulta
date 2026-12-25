@@ -2559,7 +2559,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vaulta-cli"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "base64",
@@ -2583,7 +2583,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "directories",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-search"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "fuzzy-matcher",
@@ -2609,7 +2609,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-security"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "base64",
@@ -2624,7 +2624,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-shell"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "base64",
  "chrono",
@@ -2637,7 +2637,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-storage"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -2650,7 +2650,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-sync"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2665,7 +2665,7 @@ dependencies = [
 
 [[package]]
 name = "vaulta-tui"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "arboard",
  "crossterm",

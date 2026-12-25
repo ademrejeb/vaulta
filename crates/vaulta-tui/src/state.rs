@@ -157,6 +157,7 @@ pub enum Modal {
 pub enum PaletteAction {
     Screen(Screen),
     AddCommand,
+    ScanWorkspace,
     CopySelected,
     RunSelected,
     ToggleFavorite,
@@ -202,6 +203,10 @@ impl Palette {
             PaletteItem {
                 label: "Add a command",
                 action: A::AddCommand,
+            },
+            PaletteItem {
+                label: "Auto-detect & save workspace",
+                action: A::ScanWorkspace,
             },
             PaletteItem {
                 label: "Copy selected command",
@@ -294,12 +299,16 @@ pub struct App {
     pub should_quit: bool,
     pub config_path: String,
     pub capture_enabled: bool,
+    pub workspace: Option<vaulta_core::WorkspaceContext>,
 }
 
 impl App {
     pub fn new(vaulta: Arc<Vaulta>) -> Result<Self> {
         let config_path = vaulta.paths().config_path.display().to_string();
         let capture_enabled = vaulta.paths().capture_enabled();
+        let workspace = std::env::current_dir()
+            .ok()
+            .and_then(|dir| vaulta.detect_workspace(&dir));
         let mut app = Self {
             vaulta,
             screen: Screen::Dashboard,
@@ -330,6 +339,7 @@ impl App {
             should_quit: false,
             config_path,
             capture_enabled,
+            workspace,
         };
         app.refresh()?;
         Ok(app)
@@ -527,6 +537,7 @@ impl App {
             .ok()
             .flatten()
             .map(|project| project.name)
+            .or_else(|| self.workspace.as_ref().map(|w| w.name.clone()))
     }
 
     pub fn move_selection(&mut self, delta: isize) {

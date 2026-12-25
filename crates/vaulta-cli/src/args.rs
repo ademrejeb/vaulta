@@ -53,6 +53,8 @@ pub enum Command {
     Run(RunArgs),
     /// Hybrid search: exact, full-text, fuzzy, intent.
     Search(SearchArgs),
+    /// Auto-detect the current project, save its commands, and optionally import shell history.
+    Auto(AutoArgs),
     /// Build one compact read-only context bundle for a task.
     Advise(AdviseArgs),
     /// Recently used commands.
@@ -270,11 +272,39 @@ pub struct AdviseArgs {
     pub project: Option<String>,
     #[arg(long = "tech")]
     pub technology: Option<String>,
+    /// Directory to auto-detect project/commands from (defaults to current directory).
+    #[arg(long)]
+    pub dir: Option<String>,
     /// Approximate token budget for the JSON bundle.
     #[arg(long, default_value_t = vaulta_core::advise::DEFAULT_BUDGET)]
     pub budget: usize,
     /// Maximum matching commands.
     #[arg(long, default_value_t = vaulta_core::advise::DEFAULT_LIMIT)]
+    pub limit: usize,
+}
+
+#[derive(Debug, Args)]
+pub struct AutoArgs {
+    /// Directory to inspect (defaults to current directory).
+    #[arg(long)]
+    pub dir: Option<String>,
+    /// Preview everything Vaulta detects without saving anything.
+    #[arg(long)]
+    pub dry_run: bool,
+    /// Register/update the project without saving detected commands.
+    #[arg(long)]
+    pub no_save: bool,
+    /// Also import existing shell history (read-only, redacted, filtered).
+    #[arg(long)]
+    pub history: bool,
+    /// Also auto-promote frequent safe (normal/informational, non-redacted) history commands.
+    #[arg(long)]
+    pub promote_history: bool,
+    /// Minimum repeat count required to auto-promote a history entry.
+    #[arg(long, default_value_t = 2)]
+    pub min_count: usize,
+    /// Maximum deduplicated history entries to consider.
+    #[arg(long, default_value_t = 100)]
     pub limit: usize,
 }
 
@@ -286,7 +316,10 @@ pub struct RecentArgs {
 
 #[derive(Debug, Args)]
 pub struct SuggestArgs {
-    #[arg(long, default_value_t = 5)]
+    /// Directory to auto-detect project/commands from (defaults to current directory).
+    #[arg(long)]
+    pub dir: Option<String>,
+    #[arg(long, default_value_t = 10)]
     pub limit: usize,
 }
 
@@ -520,6 +553,24 @@ pub enum CaptureCommand {
     Delete(DeleteArgs),
     /// Delete all captured history (not saved commands).
     Clear(CaptureClearArgs),
+    /// Bootstrap captures from existing shell history files (read-only, redacted).
+    ImportHistory(CaptureImportHistoryArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CaptureImportHistoryArgs {
+    /// Restrict to one shell (powershell | bash | zsh | fish).
+    #[arg(long)]
+    pub shell: Option<String>,
+    /// Maximum deduplicated entries to import.
+    #[arg(long, default_value_t = 100)]
+    pub limit: usize,
+    /// Auto-promote frequent safe (normal/informational, non-redacted) commands.
+    #[arg(long)]
+    pub promote: bool,
+    /// Minimum repeat count required to auto-promote.
+    #[arg(long, default_value_t = 2)]
+    pub min_count: usize,
 }
 
 #[derive(Debug, Args)]

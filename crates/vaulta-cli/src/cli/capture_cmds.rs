@@ -1,14 +1,16 @@
 //! Capture commands: opt-in state, spool ingestion, review and promotion.
 
+use serde::Serialize;
 use serde_json::json;
-use vaulta_core::models::{CaptureStatus, CapturedEntry};
+use vaulta_core::models::{CaptureStatus, CapturedEntry, Risk, Shell};
 use vaulta_core::CaptureInput;
 
 use crate::args::{
-    CaptureClearArgs, CaptureCommand, CaptureListArgs, CapturePromoteArgs, DeleteArgs, IdArgs,
+    CaptureClearArgs, CaptureCommand, CaptureImportHistoryArgs, CaptureListArgs,
+    CapturePromoteArgs, DeleteArgs, IdArgs,
 };
 use crate::cli::render;
-use crate::cli::{App, CliError, CliResult};
+use crate::cli::{parse_shell, App, CliError, CliResult};
 
 pub fn dispatch(app: &App, command: CaptureCommand) -> CliResult<()> {
     match command {
@@ -24,7 +26,129 @@ pub fn dispatch(app: &App, command: CaptureCommand) -> CliResult<()> {
         CaptureCommand::Ignore(args) => ignore(app, args),
         CaptureCommand::Delete(args) => delete(app, args),
         CaptureCommand::Clear(args) => clear(app, args),
+        CaptureCommand::ImportHistory(args) => import_history_cmd(app, args),
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct HistoryImportReport {
+    pub scanned: usize,
+    pub stored: usize,
+    pub redacted: usize,
+    pub skipped: usize,
+    pub promoted: usize,
+    pub held_for_review: usize,
+}
+
+/// Read-only import from existing shell history files.
+///
+/// Every entry passes through Vaulta's exclusion rules and secret redactor.
+/// When `auto_promote` is true, only frequent safe (normal/informational) and
+/// non-redacted commands are promoted; everything else waits for review.
+pub fn import_history_entries(
+    app: &App,
+    shell: Option<Shell>,
+    limit: usize,
+    auto_promote: bool,
+    min_count: usize,
+) -> CliResult<HistoryImportReport> {
+    let entries = vaulta_shell::read_history(shell, limit.clamp(1, 2000));
+    let mut report = HistoryImportReport {
+        scanned: entries.len(),
+        stored: 0,
+        redacted: 0,
+        skipped: 0,
+        promoted: 0,
+        held_for_review: 0,
+    };
+    let mut existing_commands: std::collections::BTreeSet<String> = if auto_promote {
+        app.vaulta
+            .list_commands(&vaulta_core::CommandFilter::default())?
+            .into_iter()
+            .map(|c| c.command.trim().to_ascii_lowercase())
+            .collect()
+    } else {
+        Default::default()
+    };
+
+    for entry in entries {
+        let outcome = app.vaulta.ingest_capture(CaptureInput {
+            command: entry.command.clone(),
+            shell: entry.shell,
+            cwd: None,
+            executed_at: entry.executed_at,
+            exit_code: None,
+        })?;
+        if outcome.stored {
+            report.stored += 1;
+            if outcome.redacted {
+                report.redacted += 1;
+            }
+        } else {
+            report.skipped += 1;
+            continue;
+        }
+        if !auto_promote {
+            continue;
+        }
+        let risk = vaulta_core::risk::classify(&entry.command).risk;
+        let is_safe = matches!(risk, Risk::Informational | Risk::Normal);
+        let key = entry.command.trim().to_ascii_lowercase();
+        let already_saved = existing_commands.contains(&key);
+        if !outcome.redacted && is_safe && entry.count >= min_count && !already_saved {
+            // Find the capture we just stored by exact match in recent New entries.
+            if let Ok(new_captures) = app.vaulta.list_captures(Some(CaptureStatus::New), 500) {
+                if let Some(found) = new_captures
+                    .into_iter()
+                    .find(|c| c.command == entry.command && c.shell == entry.shell && !c.redacted)
+                {
+                    if app.vaulta.promote_capture(&found.id, None).is_ok() {
+                        existing_commands.insert(key);
+                        report.promoted += 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        report.held_for_review += 1;
+    }
+    Ok(report)
+}
+
+fn import_history_cmd(app: &App, args: CaptureImportHistoryArgs) -> CliResult<()> {
+    let shell = args.shell.as_deref().map(parse_shell).transpose()?;
+    let report = import_history_entries(
+        app,
+        shell,
+        args.limit.clamp(1, 2000),
+        args.promote,
+        args.min_count.max(1),
+    )?;
+    if app.json {
+        return app.print_json(&report);
+    }
+    println!(
+        "{} scanned {} history command(s): {} stored, {} redacted, {} promoted, {} skipped",
+        app.style.green("ok:"),
+        report.scanned,
+        report.stored,
+        report.redacted,
+        report.promoted,
+        report.skipped
+    );
+    if report.held_for_review > 0 {
+        println!(
+            "{} {} risky/redacted/rare entry(s) held for review (`vaulta capture review`).",
+            app.style.dim("note:"),
+            report.held_for_review
+        );
+    } else if report.stored > 0 && !args.promote {
+        println!(
+            "{} review with `vaulta capture review` (or pass `--promote` for safe frequent ones).",
+            app.style.dim("next:")
+        );
+    }
+    Ok(())
 }
 
 fn enable(app: &App) -> CliResult<()> {

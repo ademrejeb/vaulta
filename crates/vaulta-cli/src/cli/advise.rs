@@ -12,10 +12,15 @@ pub fn run(app: &App, args: AdviseArgs) -> CliResult<()> {
             "provide a task: vaulta advise \"rebuild docker\"".into(),
         ));
     }
+    let cwd = args
+        .dir
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_dir().ok());
     let options = AdviseOptions {
         task,
         project: args.project,
         technology: args.technology,
+        cwd,
         budget: args.budget,
         limit: args.limit,
     };

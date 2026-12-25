@@ -2,6 +2,7 @@
 
 mod admin;
 mod advise;
+mod auto;
 mod capabilities;
 mod capture_cmds;
 mod commands;
@@ -213,6 +214,7 @@ pub fn run(cli: Cli) -> CliResult<()> {
         Command::Copy(args) => commands::copy(&app, args),
         Command::Run(args) => commands::run(&app, args),
         Command::Search(args) => commands::search(&app, args),
+        Command::Auto(args) => auto::run(&app, args),
         Command::Advise(args) => advise::run(&app, args),
         Command::Recent(args) => commands::recent(&app, args),
         Command::Suggest(args) => commands::suggest(&app, args),

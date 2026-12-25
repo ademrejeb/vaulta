@@ -694,6 +694,22 @@ impl App {
         match action {
             PaletteAction::Screen(screen) => self.switch_screen(screen)?,
             PaletteAction::AddCommand => self.open_add_command(),
+            PaletteAction::ScanWorkspace => match std::env::current_dir() {
+                Ok(dir) => match self.vaulta.sync_workspace(&dir, true) {
+                    Ok(result) => {
+                        self.workspace = Some(result.context);
+                        self.refresh()?;
+                        self.set_status(format!(
+                            "synced {}: {} added, {} already saved",
+                            result.project.name,
+                            result.commands_added.len(),
+                            result.commands_skipped
+                        ));
+                    }
+                    Err(error) => self.set_error(error.to_string()),
+                },
+                Err(error) => self.set_error(error.to_string()),
+            },
             PaletteAction::CopySelected => self.copy_selected()?,
             PaletteAction::RunSelected => self.begin_run()?,
             PaletteAction::ToggleFavorite => self.toggle_favorite()?,

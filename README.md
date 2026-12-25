@@ -114,6 +114,7 @@ vaulta
 Run `vaulta --help` or `vaulta <command> --help` for every flag.
 
 ```text
+vaulta auto [--dir PATH] [--dry-run] [--no-save] [--history] [--promote-history]
 vaulta add [COMMAND] [--name] [--description] [--tags] [--tech] [--project]
 vaulta show <id|name> [--related]
 vaulta edit <id|name> [--name] [--command] [--tags] ...
@@ -123,12 +124,12 @@ vaulta favorite|unfavorite <id>
 vaulta copy <id>
 vaulta run <id> [--yes] [--force] [--dry-run]
 vaulta search <words...> [--project] [--tech] [--sort] [--explain]
-vaulta advise "<task>" [--project] [--tech] [--budget N] [--limit N] [--json]
-vaulta recent | suggest | stale | stats | history
+vaulta advise "<task>" [--project] [--tech] [--dir PATH] [--budget N] [--limit N] [--json]
+vaulta recent | suggest [--dir PATH] | stale | stats | history
 vaulta template list|add|show|use|edit|delete|clone
 vaulta workflow list|add|show|run|edit|delete|runs
 vaulta project list|add|show|use|current|delete
-vaulta capture enable|disable|status|pause|resume|list|review|promote|ignore|delete|clear
+vaulta capture enable|disable|status|pause|resume|list|review|promote|ignore|delete|clear|import-history
 vaulta init [shell] [--uninstall] [--print] [--profile PATH] [--all]
 vaulta config init|path|show|get|set
 vaulta export [--encrypted] [--include-captures] [--project]
@@ -203,7 +204,7 @@ vaulta capture clear --yes # delete history, never saved commands
 
 Before storage, commands are filtered by `capture.exclude_directories` / `capture.exclude_patterns` and scanned for secrets (cloud keys, GitHub/Slack/Stripe tokens, JWTs, bearer headers, password/key assignments, connection-string credentials, private key blocks, high-entropy tokens). Redaction is best effort, not a guarantee; redacted entries are marked. See [docs/security.md](docs/security.md).
 
-Limitations, stated plainly: PowerShell's `$LASTEXITCODE` is only meaningful for native processes, not cmdlets; hooks only see commands executed after installation; pre-existing shell history is not imported.
+Limitations, stated plainly: PowerShell's `$LASTEXITCODE` is only meaningful for native processes, not cmdlets; hooks only see commands executed after installation. To bootstrap from existing shell history (PowerShell PSReadLine, Bash, Zsh, Fish), run `vaulta capture import-history` or `vaulta auto --history` — imports are read-only, noise-filtered, and pass through secret redaction.
 
 ## Templates
 

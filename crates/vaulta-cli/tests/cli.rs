@@ -601,3 +601,82 @@ fn capability_manifest_is_read_only_and_machine_readable() {
     }
     assert!(commands.iter().all(|command| command["read_only"] == true));
 }
+
+#[test]
+fn auto_detects_syncs_and_is_idempotent() {
+    let home = home();
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::write(repo.path().join("pnpm-lock.yaml"), "lockfileVersion: 9\n").unwrap();
+    std::fs::write(
+        repo.path().join("package.json"),
+        r#"{
+            "name": "zero-entry-app",
+            "scripts": { "dev": "next dev", "test": "vitest" }
+        }"#,
+    )
+    .unwrap();
+    std::fs::write(
+        repo.path().join("docker-compose.yml"),
+        "services:\n  api:\n    image: node:22\n  db:\n    image: postgres:16\n",
+    )
+    .unwrap();
+    let dir = repo.path().to_str().unwrap();
+
+    // 1. suggest works on a completely empty DB
+    let suggested = json(ok(home.path(), &["suggest", "--dir", dir, "--json"]));
+    assert_eq!(suggested["project"], "zero-entry-app");
+    assert!(suggested["commands"].as_array().unwrap().is_empty());
+    let detected = suggested["detected"].as_array().unwrap();
+    assert!(detected.iter().any(|c| c["command"] == "pnpm dev"));
+    assert!(detected
+        .iter()
+        .any(|c| c["command"] == "docker compose up -d --build"));
+
+    // 2. advise works on an empty DB using workspace auto-detection
+    let advice = json(ok(
+        home.path(),
+        &["advise", "run tests", "--dir", dir, "--json"],
+    ));
+    assert_eq!(advice["schema"], "vaulta.advise/v1");
+    assert_eq!(advice["project"], "zero-entry-app");
+    assert!(advice["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["command"] == "pnpm test"));
+    for key in ["run", "executed", "stdout", "stderr"] {
+        assert!(!contains_key(&advice, key));
+    }
+
+    // 3. auto --dry-run does not save anything
+    let dry = json(ok(
+        home.path(),
+        &["auto", "--dir", dir, "--dry-run", "--json"],
+    ));
+    assert_eq!(dry["dry_run"], true);
+    assert_eq!(dry["workspace"]["name"], "zero-entry-app");
+    let listed = json(ok(home.path(), &["list", "--json"]));
+    assert_eq!(listed["count"], 0);
+
+    // 4. auto registers project and saves commands
+    let first = json(ok(home.path(), &["auto", "--dir", dir, "--json"]));
+    assert_eq!(first["workspace"]["project_created"], true);
+    assert_eq!(first["workspace"]["project"]["name"], "zero-entry-app");
+    let added = first["workspace"]["commands_added"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert!(added >= 6);
+
+    // 5. second auto is completely idempotent
+    let second = json(ok(home.path(), &["auto", "--dir", dir, "--json"]));
+    assert_eq!(second["workspace"]["project_created"], false);
+    assert_eq!(
+        second["workspace"]["commands_added"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(second["workspace"]["commands_skipped"], added);
+}

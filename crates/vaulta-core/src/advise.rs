@@ -6,12 +6,14 @@
 //! calls, no randomness, and nothing is ever executed.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+use crate::detect;
 use crate::errors::{Result, VaultaError};
-use crate::models::{Command, CommandTemplate, Risk, Workflow};
+use crate::models::{Command, CommandSource, CommandTemplate, Risk, Workflow};
 use crate::search::{SearchQuery, SortBy};
 use crate::service::Vaulta;
 use crate::time;
@@ -98,6 +100,7 @@ pub struct AdviseOptions {
     pub task: String,
     pub project: Option<String>,
     pub technology: Option<String>,
+    pub cwd: Option<PathBuf>,
     pub budget: usize,
     pub limit: usize,
 }
@@ -108,6 +111,7 @@ impl AdviseOptions {
             task: task.into(),
             project: None,
             technology: None,
+            cwd: None,
             budget: DEFAULT_BUDGET,
             limit: DEFAULT_LIMIT,
         }
@@ -450,6 +454,15 @@ fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
+fn detected_key(command: &str) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for byte in command.trim().to_ascii_lowercase().bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
 fn truncate_chars(text: &str, width: usize) -> String {
     if text.chars().count() <= width {
         text.to_string()
@@ -538,7 +551,7 @@ fn build_warnings(selection: &Selection, base_warnings: &[String]) -> Vec<String
             Risk::Unknown => push(format!("command \"{}\" has unknown risk", command.name)),
             Risk::Informational | Risk::Normal => {}
         }
-        if command.usage_count == 0 {
+        if command.usage_count == 0 && !command.id.starts_with("detected:") {
             push(format!("command \"{}\" has never been used", command.name));
         } else if let Some(last_used) = command.last_used_at {
             if (now - last_used).num_days() > STALE_DAYS {
@@ -586,7 +599,11 @@ fn build_suggested_next(
         );
     }
     for command in selection.commands.iter().take(2) {
-        push_unique(&mut next, format!("vaulta show {}", short_id(&command.id)));
+        if command.id.starts_with("detected:") {
+            push_unique(&mut next, "vaulta auto".to_string());
+        } else {
+            push_unique(&mut next, format!("vaulta show {}", short_id(&command.id)));
+        }
     }
     if let Some(template) = selection.templates.first() {
         push_unique(
@@ -745,10 +762,16 @@ impl Vaulta {
         let limit = options.limit.clamp(1, 50);
         let fetch = limit.saturating_mul(4).clamp(20, 100);
         let mut base_warnings = Vec::new();
+        let workspace = options.cwd.as_deref().and_then(detect::detect);
+        let effective_project = options
+            .project
+            .clone()
+            .or_else(|| workspace.as_ref().map(|ctx| ctx.name.clone()));
+        let effective_technology = options.technology.clone();
         let query = SearchQuery {
             text: task.to_string(),
-            project: options.project.clone(),
-            technology: options.technology.clone(),
+            project: effective_project.clone(),
+            technology: effective_technology.clone(),
             sort: SortBy::Relevance,
             limit: fetch,
             ..SearchQuery::default()
@@ -758,7 +781,7 @@ impl Vaulta {
             // Distinguish a real project/technology mismatch from a genuine
             // no-match: retry broader filters and report what happened.
             let mut attempts: Vec<(SearchQuery, String)> = Vec::new();
-            match (&options.project, &options.technology) {
+            match (&effective_project, &effective_technology) {
                 (Some(project), Some(tech)) => {
                     let mut project_only = query.clone();
                     project_only.technology = None;
@@ -809,7 +832,7 @@ impl Vaulta {
                 }
             }
         }
-        let commands = response
+        let mut commands: Vec<CommandCandidate> = response
             .hits
             .into_iter()
             .map(|hit| CommandCandidate {
@@ -818,12 +841,82 @@ impl Vaulta {
                 reasons: hit.reasons,
             })
             .collect();
+        // Surface matching detected workspace commands when not already saved.
+        if let Some(ctx) = &workspace {
+            let query_tokens = context_tokens(
+                task,
+                effective_project.as_deref(),
+                effective_technology.as_deref(),
+            );
+            let existing_texts: BTreeSet<String> = commands
+                .iter()
+                .map(|c| c.command.command.trim().to_ascii_lowercase())
+                .collect();
+            let now = time::now();
+            for detected in &ctx.commands {
+                let key = detected.command.trim().to_ascii_lowercase();
+                if existing_texts.contains(&key) {
+                    continue;
+                }
+                let synthetic = Command {
+                    id: format!("detected:{}", short_id(&detected_key(&detected.command))),
+                    name: detected.name.clone(),
+                    command: detected.command.clone(),
+                    description: detected.description.clone(),
+                    explanation: String::new(),
+                    category: detected.category.clone(),
+                    shell: None,
+                    cwd: Some(ctx.root.to_string_lossy().to_string()),
+                    env: Vec::new(),
+                    example: String::new(),
+                    notes: String::new(),
+                    tags: detected.tags.clone(),
+                    technologies: detected.technologies.clone(),
+                    projects: vec![ctx.name.clone()],
+                    risk: detected.risk,
+                    source: CommandSource::Imported,
+                    favorite: false,
+                    usage_count: 0,
+                    created_at: now,
+                    updated_at: now,
+                    last_used_at: None,
+                };
+                let task_tokens = token_set(task);
+                let cmd_tokens = token_set(&command_text(&synthetic));
+                let shared: Vec<String> = task_tokens
+                    .iter()
+                    .filter(|t| {
+                        cmd_tokens.iter().any(|c| {
+                            c == *t
+                                || (t.len() >= 4
+                                    && c.len() >= 4
+                                    && (t.starts_with(c.as_str()) || c.starts_with(t.as_str())))
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                if shared.is_empty() && !query_tokens.is_empty() {
+                    continue;
+                }
+                let score = (shared.len() as f64) * 0.4 + 0.1;
+                let reason = if shared.is_empty() {
+                    format!("detected in {}", detected.source)
+                } else {
+                    format!("detected in {} ({})", detected.source, shared.join(", "))
+                };
+                commands.push(CommandCandidate {
+                    command: synthetic,
+                    score,
+                    reasons: vec![reason],
+                });
+            }
+        }
         let templates = self.list_templates()?;
         let workflows = self.list_workflows()?;
         Ok(build_bundle(AdviseRequest {
             task,
-            project: options.project.as_deref(),
-            technology: options.technology.as_deref(),
+            project: effective_project.as_deref(),
+            technology: effective_technology.as_deref(),
             budget: options.budget,
             limit: options.limit,
             commands,

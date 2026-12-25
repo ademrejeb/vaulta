@@ -201,13 +201,29 @@ impl crate::SqliteStore {
     ) -> StoreResult<Option<Project>> {
         let projects = self.list_projects_impl()?;
         let wanted = normalize_directory(directory);
-        Ok(projects.into_iter().find(|project| {
-            project
-                .directory
-                .as_deref()
-                .map(normalize_directory)
-                .is_some_and(|candidate| candidate == wanted)
-        }))
+        // Prefer exact match, otherwise the deepest (longest-prefix) registered ancestor.
+        let mut best: Option<(usize, Project)> = None;
+        for project in projects {
+            let Some(candidate) = project.directory.as_deref().map(normalize_directory) else {
+                continue;
+            };
+            if candidate.is_empty() {
+                continue;
+            }
+            if candidate == wanted {
+                return Ok(Some(project));
+            }
+            let is_parent = wanted
+                .strip_prefix(&candidate)
+                .is_some_and(|rest| rest.starts_with('/'));
+            if is_parent {
+                let len = candidate.len();
+                if best.as_ref().is_none_or(|(best_len, _)| len > *best_len) {
+                    best = Some((len, project));
+                }
+            }
+        }
+        Ok(best.map(|(_, project)| project))
     }
 
     pub(crate) fn list_projects_impl(&self) -> StoreResult<Vec<Project>> {

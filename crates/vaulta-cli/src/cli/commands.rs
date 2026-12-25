@@ -61,6 +61,15 @@ pub fn add(app: &App, args: AddArgs) -> CliResult<()> {
 
     let mut new = new_command_from_args(&args, text.clone())?;
     let suggestion = vaulta_core::suggest::suggest(&text, new.shell);
+    if new.projects.is_empty() {
+        if let Ok(cwd) = std::env::current_dir() {
+            if let Ok(Some(project)) = app.vaulta.resolve_project_for_dir(&cwd) {
+                new.projects.push(project);
+            }
+        } else if let Ok(Some(current)) = app.vaulta.current_project() {
+            new.projects.push(current.name);
+        }
+    }
     if interactive {
         let default_name = new.name.clone().unwrap_or_else(|| suggestion.name.clone());
         let name = render::ask("Name", Some(&default_name))?;
@@ -72,11 +81,6 @@ pub fn add(app: &App, args: AddArgs) -> CliResult<()> {
 
         new.description = render::ask_optional("Description (optional)", &new.description)?;
 
-        if new.projects.is_empty() {
-            if let Ok(Some(current)) = app.vaulta.current_project() {
-                new.projects.push(current.name);
-            }
-        }
         let project = render::ask_optional(
             "Project (optional, comma-separated)",
             &new.projects.join(","),
@@ -694,34 +698,64 @@ pub fn recent(app: &App, args: RecentArgs) -> CliResult<()> {
 }
 
 pub fn suggest(app: &App, args: SuggestArgs) -> CliResult<()> {
-    let commands = app.vaulta.suggestions(args.limit.clamp(1, 50))?;
-    let project = app.vaulta.current_project()?;
+    let dir = match &args.dir {
+        Some(path) => PathBuf::from(path),
+        None => std::env::current_dir().map_err(CliError::Io)?,
+    };
+    let bundle = app
+        .vaulta
+        .suggestions_for_dir(&dir, args.limit.clamp(1, 50))?;
     if app.json {
-        return app.print_json(&json!({
-            "project": project.map(|project| project.name),
-            "commands": &commands,
-        }));
+        return app.print_json(&bundle);
     }
-    match &project {
+    match &bundle.project {
         Some(project) => println!(
             "{} {}",
             app.style.dim("suggestions for"),
-            app.style.bold(&project.name)
+            app.style.bold(project)
         ),
-        None => println!("{}", app.style.dim("suggestions (no current project)")),
+        None => println!("{}", app.style.dim("suggestions (no project detected)")),
     }
-    if commands.is_empty() {
-        println!("Nothing to suggest yet. Save commands with `vaulta add`.");
+    if bundle.commands.is_empty() && bundle.detected.is_empty() {
+        println!(
+            "Nothing to suggest yet. Run `vaulta auto` inside a project or `vaulta add \"<command>\"`."
+        );
         return Ok(());
     }
-    for (index, command) in commands.iter().enumerate() {
+    if !bundle.commands.is_empty() {
+        for (index, command) in bundle.commands.iter().enumerate() {
+            println!(
+                "{:>2}. {}  {}",
+                index + 1,
+                render::command_line(&app.style, command),
+                app.style.dim(&command.technologies.join(","))
+            );
+            println!("    {}", app.style.cyan(&command.command));
+        }
+    }
+    if !bundle.detected.is_empty() {
+        if !bundle.commands.is_empty() {
+            println!();
+        }
         println!(
-            "{:>2}. {}  {}",
-            index + 1,
-            render::command_line(&app.style, command),
-            app.style.dim(&command.technologies.join(","))
+            "{}",
+            app.style.dim("detected in this workspace (not saved yet):")
         );
-        println!("    {}", app.style.cyan(&command.command));
+        for (index, cmd) in bundle.detected.iter().enumerate() {
+            println!(
+                "{:>2}. {} {}  {}",
+                index + 1,
+                app.style.bold(&cmd.name),
+                app.style.dim(&format!("[{}]", cmd.source)),
+                app.style.risk(cmd.risk)
+            );
+            println!("    {}", app.style.cyan(&cmd.command));
+        }
+        println!(
+            "\n{}",
+            app.style
+                .dim("run `vaulta auto` to save this project and its commands")
+        );
     }
     Ok(())
 }

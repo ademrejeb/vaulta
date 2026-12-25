@@ -93,6 +93,15 @@ const TECHNOLOGY_RULES: &[(&[&str], &str, &str)] = &[
     ),
     (&["tar", "zip", "unzip", "7z", "gzip"], "archives", "files"),
     (&["jq", "yq"], "json", "files"),
+    (&["rg", "ripgrep", "fd", "fzf"], "search", "files"),
+    (&["go"], "go", "go"),
+    (&["dotnet"], "dotnet", "dotnet"),
+    (&["prisma"], "prisma", "databases"),
+    (&["next", "vite", "vitest"], "nodejs", "javascript"),
+    (&["mvn", "gradle", "gradlew"], "java", "build"),
+    (&["php", "composer"], "php", "php"),
+    (&["ruby", "bundle", "rails"], "ruby", "ruby"),
+    (&["flutter", "dart"], "flutter", "mobile"),
     (&["make", "cmake", "ninja", "just"], "build", "build"),
 ];
 

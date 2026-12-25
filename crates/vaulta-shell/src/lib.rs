@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 
 pub use vaulta_core::models::Shell;
 
+pub mod history;
+pub use history::{history_paths, read_history, read_history_file, HistoryEntry};
+
 use vaulta_core::models::now;
 use vaulta_core::paths::Paths;
 

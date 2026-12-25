@@ -9,6 +9,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
+use crate::detect::{self, DetectedCommand, WorkspaceContext};
 use crate::duplicates::{self, DuplicateCandidate};
 use crate::errors::{Result, VaultaError};
 use crate::execution::{self, ExecOptions, ExecResult};
@@ -113,6 +114,23 @@ pub struct DoctorCheck {
     pub name: String,
     pub ok: bool,
     pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceSyncResult {
+    pub context: WorkspaceContext,
+    pub project: Project,
+    pub project_created: bool,
+    pub commands_added: Vec<Command>,
+    pub commands_skipped: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SuggestionsBundle {
+    pub project: Option<String>,
+    pub workspace: Option<WorkspaceContext>,
+    pub commands: Vec<Command>,
+    pub detected: Vec<DetectedCommand>,
 }
 
 #[derive(Clone)]
@@ -448,6 +466,245 @@ impl Vaulta {
             .take(limit)
             .map(|(_, command)| command)
             .collect())
+    }
+
+    // ---- workspace auto-detection & sync --------------------------------
+
+    /// Read-only inspection of `dir` (walking up to the repository root).
+    pub fn detect_workspace(&self, dir: &std::path::Path) -> Option<WorkspaceContext> {
+        detect::detect(dir)
+    }
+
+    /// Resolve the best project name for `dir`: registered directory match
+    /// (including parent dirs), else detected workspace name, else active project.
+    pub fn resolve_project_for_dir(&self, dir: &std::path::Path) -> Result<Option<String>> {
+        if let Some(project) = self
+            .store
+            .find_project_by_directory(&dir.to_string_lossy())?
+        {
+            return Ok(Some(project.name));
+        }
+        if let Some(ctx) = detect::detect(dir) {
+            if let Some(project) = self
+                .store
+                .find_project_by_directory(&ctx.root.to_string_lossy())?
+            {
+                return Ok(Some(project.name));
+            }
+            return Ok(Some(ctx.name));
+        }
+        Ok(self.current_project()?.map(|project| project.name))
+    }
+
+    /// Suggestions aware of `dir`: combines saved commands (boosting matching
+    /// project and detected technologies) with live manifest commands not saved yet.
+    /// Never writes anything.
+    pub fn suggestions_for_dir(
+        &self,
+        dir: &std::path::Path,
+        limit: usize,
+    ) -> Result<SuggestionsBundle> {
+        let workspace = detect::detect(dir);
+        let registered = self
+            .store
+            .find_project_by_directory(&dir.to_string_lossy())?
+            .or(match workspace.as_ref() {
+                Some(ctx) => self
+                    .store
+                    .find_project_by_directory(&ctx.root.to_string_lossy())?,
+                None => None,
+            });
+        let current = match registered {
+            Some(project) => Some(project),
+            None => self.current_project()?,
+        };
+        let active_project = current
+            .as_ref()
+            .map(|p| p.name.clone())
+            .or_else(|| workspace.as_ref().map(|w| w.name.clone()));
+
+        let mut active_techs: Vec<String> = current
+            .as_ref()
+            .map(|p| p.technologies.clone())
+            .unwrap_or_default();
+        if let Some(ctx) = &workspace {
+            for tech in &ctx.technologies {
+                if !active_techs.iter().any(|t| t.eq_ignore_ascii_case(tech)) {
+                    active_techs.push(tech.clone());
+                }
+            }
+        }
+
+        let mut commands = self.store.all_commands()?;
+        let saved_lower: std::collections::BTreeSet<String> = commands
+            .iter()
+            .map(|c| c.command.trim().to_ascii_lowercase())
+            .collect();
+        let project_lower = active_project.as_deref().map(str::to_lowercase);
+        let mut scored: Vec<(i64, Command)> = commands
+            .drain(..)
+            .map(|command| {
+                let mut score = command.usage_count;
+                if command.favorite {
+                    score += 20;
+                }
+                if let Some(project) = &project_lower {
+                    if command
+                        .projects
+                        .iter()
+                        .any(|value| &value.to_lowercase() == project)
+                    {
+                        score += 100;
+                    }
+                }
+                for tech in &active_techs {
+                    if command
+                        .technologies
+                        .iter()
+                        .any(|value| value.eq_ignore_ascii_case(tech))
+                    {
+                        score += 10;
+                    }
+                }
+                (score, command)
+            })
+            .collect();
+        scored.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        let top_saved: Vec<Command> = scored
+            .into_iter()
+            .take(limit)
+            .map(|(_, command)| command)
+            .collect();
+
+        let detected: Vec<DetectedCommand> = workspace
+            .as_ref()
+            .map(|ctx| {
+                ctx.commands
+                    .iter()
+                    .filter(|cmd| !saved_lower.contains(&cmd.command.trim().to_ascii_lowercase()))
+                    .take(limit)
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        Ok(SuggestionsBundle {
+            project: active_project,
+            workspace,
+            commands: top_saved,
+            detected,
+        })
+    }
+
+    /// Auto-register the project at `dir` (walking up to its root), set it as
+    /// current, and optionally save all newly discovered manifest commands.
+    /// Completely idempotent.
+    pub fn sync_workspace(
+        &self,
+        dir: &std::path::Path,
+        save_commands: bool,
+    ) -> Result<WorkspaceSyncResult> {
+        let context = detect::detect(dir).ok_or_else(|| {
+            VaultaError::not_found(
+                "workspace",
+                format!("{} (no git repo or project manifest found)", dir.display()),
+            )
+        })?;
+        let root_str = context.root.to_string_lossy().to_string();
+        let existing = self
+            .store
+            .find_project_by_directory(&root_str)?
+            .or(self.store.get_project_by_name(&context.name)?);
+        let project_created = existing.is_none();
+        let stamp = now();
+        let project = match existing {
+            Some(mut project) => {
+                let mut changed = false;
+                if project.directory.is_none() {
+                    project.directory = Some(root_str.clone());
+                    changed = true;
+                }
+                for tech in &context.technologies {
+                    if !project
+                        .technologies
+                        .iter()
+                        .any(|t| t.eq_ignore_ascii_case(tech))
+                    {
+                        project.technologies.push(tech.clone());
+                        changed = true;
+                    }
+                }
+                if changed {
+                    project.technologies = normalize_list(project.technologies, true);
+                    project.updated_at = stamp;
+                    self.store.update_project(&project)?;
+                }
+                project
+            }
+            None => {
+                let project = Project {
+                    id: new_id(),
+                    name: context.name.clone(),
+                    description: format!("Auto-detected from {}", context.sources.join(", ")),
+                    directory: Some(root_str.clone()),
+                    technologies: normalize_list(context.technologies.clone(), true),
+                    tags: vec!["auto".to_string()],
+                    created_at: stamp,
+                    updated_at: stamp,
+                };
+                self.store.upsert_project(&project)?;
+                self.store
+                    .get_project_by_name(&project.name)?
+                    .unwrap_or(project)
+            }
+        };
+        self.store.set_setting(CURRENT_PROJECT_KEY, &project.name)?;
+
+        let mut commands_added = Vec::new();
+        let mut commands_skipped = 0usize;
+        if save_commands {
+            let existing_commands = self.store.all_commands()?;
+            let mut seen_for_project: std::collections::BTreeSet<String> = existing_commands
+                .iter()
+                .filter(|cmd| {
+                    cmd.projects
+                        .iter()
+                        .any(|p| p.eq_ignore_ascii_case(&project.name))
+                        || cmd.cwd.as_deref() == Some(root_str.as_str())
+                })
+                .map(|cmd| cmd.command.trim().to_ascii_lowercase())
+                .collect();
+            for detected in &context.commands {
+                let key = detected.command.trim().to_ascii_lowercase();
+                if seen_for_project.contains(&key) {
+                    commands_skipped += 1;
+                    continue;
+                }
+                let added = self.add_command(NewCommand {
+                    command: detected.command.clone(),
+                    name: Some(detected.name.clone()),
+                    description: detected.description.clone(),
+                    category: Some(detected.category.clone()),
+                    cwd: Some(root_str.clone()),
+                    tags: detected.tags.clone(),
+                    technologies: detected.technologies.clone(),
+                    projects: vec![project.name.clone()],
+                    risk: Some(detected.risk),
+                    source: CommandSource::Imported,
+                    ..NewCommand::default()
+                })?;
+                seen_for_project.insert(key);
+                commands_added.push(added.command);
+            }
+        }
+
+        Ok(WorkspaceSyncResult {
+            context,
+            project,
+            project_created,
+            commands_added,
+            commands_skipped,
+        })
     }
 
     /// Commands that have not been used recently (never-used commands count from

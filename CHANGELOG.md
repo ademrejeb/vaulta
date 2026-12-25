@@ -2,6 +2,16 @@
 
 All notable changes to Vaulta are documented here. The format follows Keep a Changelog; versions follow SemVer for the CLI and on-disk formats.
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- **Automatic workspace detection**: `vaulta` inspects the current repository/project (`Cargo.toml`, `package.json` with `npm`/`pnpm`/`yarn`/`bun` detection, `docker-compose.yml`/`compose.yml` with per-service logs and DB detection, `Makefile`, `justfile`, `pyproject.toml`/`manage.py`, `go.mod`, `prisma/schema.prisma`) without manual setup.
+- **`vaulta auto`**: one-command workspace bootstrap (`--dry-run`, `--no-save`, `--dir`, `--history`, `--promote-history`) that registers the project, saves discovered commands idempotently, and optionally imports shell history.
+- **Read-only shell history import**: `vaulta capture import-history` reads PowerShell PSReadLine, Bash, Zsh (extended format), and Fish history, filters navigation noise, redacts secrets, and optionally auto-promotes frequent safe commands.
+- **Zero-entry defaults**: `vaulta suggest` and `vaulta advise` auto-detect the current directory's project and surface matching detected commands even on an empty database; `vaulta add` auto-attaches the cwd project; TUI header/dashboard shows the detected workspace and adds `Ctrl+K → Auto-detect & save workspace`.
+- **Parent-directory project resolution**: subdirectories automatically match their parent registered project.
+
 ## [0.1.2] - 2026-12-12
 
 ### Fixed

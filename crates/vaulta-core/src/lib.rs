@@ -7,6 +7,7 @@
 
 pub mod advise;
 pub mod config;
+pub mod detect;
 pub mod duplicates;
 pub mod errors;
 pub mod execution;
@@ -27,6 +28,7 @@ pub use advise::{
     AdvisedWorkflow, SCHEMA as ADVISE_SCHEMA,
 };
 pub use config::{Config, SearchSettings};
+pub use detect::{DetectedCommand, WorkspaceContext};
 pub use duplicates::{find_similar, DuplicateCandidate};
 pub use errors::{Result, VaultaError};
 pub use execution::{ExecOptions, ExecResult, Invocation};
@@ -42,8 +44,8 @@ pub use repo::{FtsHit, IntegrityReport, VaultStore};
 pub use risk::{classify as classify_risk, RiskAssessment};
 pub use search::{ScoreBreakdown, SearchEngine, SearchHit, SearchQuery, SearchResponse, SortBy};
 pub use service::{
-    AddResult, CaptureInput, CaptureOutcome, DoctorCheck, ResolvedCommand, StepDecision, Vaulta,
-    WorkflowObserver, WorkflowRunOptions,
+    AddResult, CaptureInput, CaptureOutcome, DoctorCheck, ResolvedCommand, StepDecision,
+    SuggestionsBundle, Vaulta, WorkflowObserver, WorkflowRunOptions, WorkspaceSyncResult,
 };
 pub use snapshot::{Snapshot, Tombstone, SNAPSHOT_FORMAT_VERSION};
 

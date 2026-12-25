@@ -225,6 +225,19 @@ fn render_dashboard(frame: &mut Frame, area: Rect, app: &App) {
             Span::styled(item.count.to_string(), Style::default().fg(DIM)),
         ]));
     }
+    if let Some(workspace) = &app.workspace {
+        if !workspace.commands.is_empty() {
+            stats.push(Line::from(""));
+            stats.push(Line::from(vec![
+                Span::styled("Workspace    ", Style::default().fg(DIM)),
+                Span::styled(
+                    format!("{} ({} detected)", workspace.name, workspace.commands.len()),
+                    Style::default().fg(SUCCESS),
+                ),
+            ]));
+            stats.push(hint_line("Ctrl+K → Auto-detect & save workspace"));
+        }
+    }
     stats.push(Line::from(""));
     stats.push(hint_line("Press / to search · ? for all shortcuts"));
     frame.render_widget(
